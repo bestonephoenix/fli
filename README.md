@@ -46,12 +46,13 @@ fli-mcp-http  # serves at http://127.0.0.1:8000/mcp/
 
 ### MCP Tools Available
 
-The MCP server provides two main tools:
+The MCP server provides these main tools:
 
 | Tool                 | Description                                                 |
 |----------------------|-------------------------------------------------------------|
 | **`search_flights`** | Search for flights on a specific date with detailed filters |
 | **`search_dates`**   | Find the cheapest travel dates across a flexible date range |
+| **`search_explore`** | Discover cheap destinations from an origin ("fly anywhere") |
 
 #### `search_flights` Parameters
 
@@ -117,6 +118,39 @@ The MCP server provides two main tools:
 | `infants_on_lap`    | int    | Number of lap infants (under 2, no seat)                    |
 
 > Same passenger limits as `search_flights`: total 1-9, `infants_on_lap` ≤ `passengers`.
+
+#### `search_explore` Parameters
+
+Powered by Google Flights Explore (`GetExploreDestinations`): one call returns
+dozens of destinations with their cheapest fares when the destination is
+flexible.
+
+| Parameter             | Type   | Description                                                  |
+|-----------------------|--------|--------------------------------------------------------------|
+| `origin`              | string | Airport IATA code (e.g. 'JFK') or a city mid (e.g. '/m/04jpl') |
+| `destination`         | string | ANYWHERE (default), EUROPE, SOUTHERN_EUROPE, ASIA, AFRICA, NORTH_AMERICA, SOUTH_AMERICA, OCEANIA, or a region or country knowledge-graph mid (not an airport or city) |
+| `departure_date`      | string | Departure date in YYYY-MM-DD format (required)               |
+| `round_trip`          | bool   | Price round trips instead of one-ways (needs a fixed trip length) |
+| `trip_min_nights`     | int    | Trip length in nights (round trips: one fixed value, 1-23)   |
+| `trip_max_nights`     | int    | Must equal `trip_min_nights` for round trips                 |
+| `max_price`           | int    | Maximum fare cap                                             |
+| `cabin_class`         | string | ECONOMY, PREMIUM_ECONOMY, BUSINESS, or FIRST                 |
+| `max_stops`           | string | ANY, NON_STOP, ONE_STOP, or TWO_PLUS_STOPS                   |
+| `airlines`            | list   | Filter by airline codes (e.g., ['BA', 'AA'])                 |
+| `exclude_airlines`    | list   | Airline IATA codes to **exclude**                            |
+| `alliance`            | list   | Restrict to alliances: ONEWORLD, SKYTEAM, STAR_ALLIANCE      |
+| `exclude_alliance`    | list   | Alliance names to **exclude**                                |
+| `max_flight_duration` | int    | Maximum flight duration in minutes                           |
+| `passengers`          | int    | Number of adult passengers (default 1)                       |
+| `currency`            | string | ISO 4217 currency code (e.g. 'EUR', 'JPY')                   |
+| `language`            | string | BCP-47 language code (e.g. 'en-GB')                          |
+| `country`             | string | ISO 3166-1 alpha-2 country code (e.g. 'GB')                  |
+| `sort_by_price`       | bool   | Sort destinations by price (default true)                    |
+| `limit`               | int    | Maximum number of destinations to return                     |
+
+Each priced destination includes the airline, stops, duration, destination
+airport, and a `flights_url` deep link; pass the `destination_airport` to
+`search_flights` for bookable itineraries.
 
 ## Quick Start
 
@@ -221,9 +255,11 @@ What that means in practice:
   results, or alongside a confirmed-empty range (`None`), still returns
   normally but logs one warning naming the counts.
 * **A page occasionally arrives without results.** Roughly one request in sixty
-  returns HTTP 200 with no `ds:1` blob; the client retries that case up to twice
-  (0.5s then 1.5s) before raising `SearchParseError`. A healthy search never
-  pays for it.
+  returns HTTP 200 with no usable `ds:1` blob; the client retries that case up to
+  twice (0.5s then 1.5s) before raising `SearchParseError`. A healthy search never
+  pays for it. When Google answers with its "Verifying..." bot check, the client
+  clears that thread's cookies (keeping `SOCS`) before retrying; a redirect to
+  `/travel/flights/unsupported` is not retried.
 * **`FLI_SOCS_COOKIE`.** EU/EEA IPs are redirected to Google's consent
   interstitial, which serves no `ds:1` blob. The client sends a pre-accepted
   `SOCS` consent cookie by default; set `FLI_SOCS_COOKIE` to change the value,
